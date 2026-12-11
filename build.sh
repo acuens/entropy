@@ -25,6 +25,7 @@ cd "$(dirname "$0")"
 VERSION=${VERSION:-dev}
 WASM_MAX=24576     # bytes
 CLI_MAX=204800     # bytes (200 KB)
+MACOS_MIN=12.0     # oldest macOS the CLI runs on, whatever SDK builds it
 WASM_EXPORTS="wasm_init wasm_in_ptr wasm_out_ptr wasm_seed_os wasm_feed_phys wasm_generate wasm_pool_fp wasm_stats wasm_phys_bits wasm_phys_events wasm_wipe wasm_selftest"
 CORE_SRC=(src/core/ent_crypto.c src/core/ent_pool.c src/core/ent_format.c src/core/ent_bip39.c src/core/ent_selftest.c)
 
@@ -90,7 +91,9 @@ build_cli() {
                 "-Wl,-z,relro" "-Wl,-z,now" -s) ;;
         macos)
             cc=${CC:-cc}
-            flags+=(-fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2) ;;
+            # Without a deployment target the binary is marked for the SDK's macOS (26 on
+            # macos-26) and refuses to start on older systems. arc4random_buf is in 10.7+.
+            flags+=("-mmacosx-version-min=$MACOS_MIN" -fstack-protector-strong -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2) ;;
         windows)
             cc=${CC:-gcc}
             "$cc" -dumpmachine 2>/dev/null | grep -Eq 'mingw|windows-gnu' ||
@@ -101,7 +104,12 @@ build_cli() {
             libs+=(-lbcrypt) ;;
     esac
     "$cc" "${flags[@]}" -o "$CLI_OUT" src/cli.c "${CORE_SRC[@]}" "${libs[@]}"
-    if [ "$OS" = macos ]; then strip "$CLI_OUT"; fi
+    if [ "$OS" = macos ]; then
+        strip "$CLI_OUT"
+        # strip can invalidate the linker's ad-hoc signature, and Apple silicon kills
+        # an arm64 binary whose signature is invalid: sign it again (ad hoc).
+        codesign --force --sign - "$CLI_OUT"
+    fi
     echo "cli: $CLI_OUT $(wc -c < "$CLI_OUT" | tr -d ' ') bytes ($("$CLI_OUT" --version))"
 }
 
@@ -151,10 +159,18 @@ audit_cli() {
             grep -q '__stack_chk_fail' <<<"$syms" || die "audit cli: no stack protector"
             echo "  readelf -d NEEDED: $(tr '\n' ' ' <<<"$libs"); PIE, RELRO, BIND_NOW, non-executable stack, stack protector" ;;
         macos)
+            local lc arch minos sdk
             libs=$(otool -L "$CLI_OUT" | tail -n +2 | awk '{print $1}')
-            bad=$(echo "$libs" | grep -v -x -E '/usr/lib/libSystem\.B\.dylib' || true)
+            bad=$(grep -v -x -E '/usr/lib/libSystem\.B\.dylib' <<<"$libs" || true)
             [ -z "$bad" ] || die "audit cli: links $bad (allowed: /usr/lib/libSystem.B.dylib)"
-            echo "  otool -L: $(echo "$libs" | tr '\n' ' ')" ;;
+            # LC_BUILD_VERSION: minos is the oldest macOS that runs the binary.
+            lc=$(otool -l "$CLI_OUT")
+            minos=$(awk '$1 == "minos" { print $2; exit }' <<<"$lc")
+            sdk=$(awk '$1 == "sdk" { print $2; exit }' <<<"$lc")
+            [ "$minos" = "$MACOS_MIN" ] || die "audit cli: deployment target is macOS ${minos:-unknown}, want $MACOS_MIN"
+            codesign --verify --strict "$CLI_OUT" || die "audit cli: invalid code signature (Apple silicon would kill it)"
+            arch=$(lipo -archs "$CLI_OUT" 2>/dev/null || echo unknown)
+            echo "  otool -L: $(tr '\n' ' ' <<<"$libs"); arch $arch; minos $minos (sdk ${sdk:-unknown}); ad-hoc signature valid" ;;
         windows)
             local od=objdump
             command -v objdump >/dev/null 2>&1 || od=llvm-objdump

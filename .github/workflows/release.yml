@@ -92,7 +92,7 @@ jobs:
           - os: ubuntu-24.04
             platform: linux-x86_64
             ext: ''
-          - os: macos-15
+          - os: macos-26
             platform: macos-arm64
             ext: ''
           - os: windows-latest
@@ -203,7 +203,7 @@ jobs:
             echo '```'
             echo
             echo "- \`entropy-$TAG.wasm\`: the module of the web app; 0 imports, no Emscripten, no WASI."
-            echo "- Linux: glibc 2.34 or newer (links only libc.so.6). macOS: Apple silicon, not notarized"
+            echo "- Linux: glibc 2.34 or newer (links only libc.so.6). macOS: 12 or newer on Apple silicon, not notarized"
             echo "  (\`xattr -d com.apple.quarantine\` after verifying). Windows: not code-signed, system DLLs only."
             echo "- \`acuens-release.json\`: name, version, commit and the files above, for tools."
           } > release-notes.md
