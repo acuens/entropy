@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none';">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Acuens Entropy: offline generator of passwords, BIP-39 mnemonics and keys. OS CSPRNG baseline, physical entropy mixed in with HKDF-SHA256, pure-C WebAssembly with zero imports.">
+<meta name="theme-color" content="#181715">
+<title>Acuens Entropy</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml" id="favicon">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+  <div class="topbar">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a class="brand" id="home-link" href="../">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="14" fill="var(--fg)"/>
+          <path d="M32 13L15 51h6.6l4-9.2h12.8l4 9.2H49L32 13zm-4.2 23.6L32 26.8l4.2 9.8h-8.4z" fill="var(--bg)"/>
+          <rect x="28.5" y="44.8" width="7" height="3.2" rx="1.6" fill="var(--accent)"/>
+        </svg>
+        <span>Acuens</span>
+      </a>
+      <span class="sep">/</span>
+      <span class="here">entropy</span>
+    </nav>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Language">
+        <button type="button" id="btn-zh">中文</button>
+        <button type="button" id="btn-en">EN</button>
+      </div>
+      <button type="button" class="icon-btn" id="btn-theme">深色</button>
+    </div>
+  </div>
+
+  <main class="sheet">
+    <section class="hero">
+      <h1>entropy</h1>
+      <p class="tagline" data-t="tagline"></p>
+      <p class="intro" data-t="intro"></p>
+    </section>
+
+    <section class="sec" aria-labelledby="h-gen">
+      <h2 class="sec-h" id="h-gen" data-t="hGen"></h2>
+      <div class="seg modes" role="group" id="modes">
+        <button type="button" data-mode="1" data-t="mPassword"></button>
+        <button type="button" data-mode="2" data-t="mMnemonic"></button>
+        <button type="button" data-mode="3">Hex</button>
+        <button type="button" data-mode="4">Base32 (OTP)</button>
+        <button type="button" data-mode="5">Base58</button>
+        <button type="button" data-mode="6">Base64url</button>
+        <button type="button" data-mode="7">UUIDv4</button>
+      </div>
+
+      <div class="opts" data-for="1">
+        <label class="len"><span data-t="length"></span>
+          <input type="range" id="pw-len" min="8" max="128" value="24">
+          <output id="pw-len-val" class="tnum" for="pw-len">24</output>
+        </label>
+        <label class="check"><input type="checkbox" id="pw-lower" checked>a–z</label>
+        <label class="check"><input type="checkbox" id="pw-upper" checked>A–Z</label>
+        <label class="check"><input type="checkbox" id="pw-digit" checked>0–9</label>
+        <label class="check"><input type="checkbox" id="pw-symbol" checked>!@#…</label>
+        <label class="check"><input type="checkbox" id="pw-noamb"><span data-t="noAmbiguous"></span></label>
+        <label class="check"><input type="checkbox" id="pw-each" checked><span data-t="each"></span></label>
+      </div>
+      <div class="opts" data-for="2" hidden>
+        <div class="seg" role="group" data-size>
+          <button type="button" data-v="12" data-t="w12"></button>
+          <button type="button" data-v="24" data-t="w24"></button>
+        </div>
+        <p class="note" data-t="noteMnemonic"></p>
+      </div>
+      <div class="opts" data-for="3" hidden>
+        <div class="seg tnum" role="group" data-size>
+          <button type="button" data-v="128">128 bit</button>
+          <button type="button" data-v="256">256 bit</button>
+          <button type="button" data-v="512">512 bit</button>
+        </div>
+        <label class="check"><input type="checkbox" id="hex-upper"><span data-t="upper"></span></label>
+      </div>
+      <div class="opts" data-for="4" hidden>
+        <div class="seg tnum" role="group" data-size>
+          <button type="button" data-v="160">160 bit</button>
+          <button type="button" data-v="256">256 bit</button>
+        </div>
+        <p class="note" data-t="noteBase32"></p>
+      </div>
+      <div class="opts" data-for="5" hidden>
+        <div class="seg tnum" role="group" data-size>
+          <button type="button" data-v="128">128 bit</button>
+          <button type="button" data-v="256">256 bit</button>
+        </div>
+        <p class="note" data-t="noteBase58"></p>
+      </div>
+      <div class="opts" data-for="6" hidden>
+        <div class="seg tnum" role="group" data-size>
+          <button type="button" data-v="128">128 bit</button>
+          <button type="button" data-v="256">256 bit</button>
+        </div>
+        <p class="note" data-t="noteBase64"></p>
+      </div>
+      <div class="opts" data-for="7" hidden>
+        <p class="note" data-t="noteUuid"></p>
+      </div>
+
+      <div class="out mono" id="out" aria-label="Result"></div>
+      <div class="result-bar">
+        <span class="meter tnum"><span data-t="entropyLabel"></span> <b id="bits">—</b></span>
+        <div class="actions">
+          <button type="button" class="btn primary" id="btn-gen" data-t="regenerate" disabled></button>
+          <button type="button" class="btn" id="btn-copy" data-t="copy" disabled></button>
+          <button type="button" class="btn" id="btn-wipe" data-t="wipe" disabled></button>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" aria-labelledby="h-pad">
+      <h2 class="sec-h" id="h-pad" data-t="hPad"></h2>
+      <div class="pad-wrap" id="pad-wrap">
+        <canvas id="pad" tabindex="0"></canvas>
+        <p class="pad-hint" data-t="padHint"></p>
+      </div>
+      <dl class="pool tnum">
+        <dt data-t="osLabel"></dt>
+        <dd id="os-state">—</dd>
+        <dt data-t="physLabel"></dt>
+        <dd><span class="bar"><i id="phys-bar"></i></span><span id="phys-state">0 / 256 bits</span></dd>
+        <dt data-t="fpLabel"></dt>
+        <dd><span class="mono" id="fp">—</span></dd>
+      </dl>
+      <p class="small" data-t="padNote"></p>
+    </section>
+
+    <div class="tech tnum" id="tech">
+      <span><span data-t="selftest"></span> <b id="st">—</b></span>
+      <span>entropy.wasm <b id="wasm-size">—</b></span>
+      <span>SHA-256 <b class="mono" id="wasm-sha">—</b></span>
+      <span><span data-t="sample"></span> <b id="sample">—</b></span>
+    </div>
+
+    <section class="sec" aria-labelledby="h-notes">
+      <h2 class="sec-h" id="h-notes" data-t="hNotes"></h2>
+      <ul class="plain-list">
+        <li data-t="n1"></li>
+        <li data-t="n2"></li>
+        <li data-t="n3"></li>
+        <li data-t="n4"></li>
+        <li data-t="n5"></li>
+        <li><span data-t="n6"></span>
+          <a href="https://github.com/acuens/entropy/releases" target="_blank" rel="noopener noreferrer" data-t="releases"></a>
+          <span class="cmds">
+            <code class="mono">sha256sum -c SHA256SUMS.txt</code>
+            <code class="mono">gh attestation verify entropy-vX.Y.Z-linux-x86_64 --repo acuens/entropy</code>
+            <code class="mono">entropy --selftest</code>
+          </span>
+        </li>
+      </ul>
+    </section>
+
+    <footer class="ftr">
+      <span>acuens.github.io/entropy</span>
+      <div class="ftr-links">
+        <a href="https://github.com/acuens/entropy" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <span>MIT</span>
+      </div>
+    </footer>
+  </main>
+  <noscript><p class="small">entropy needs JavaScript and WebAssembly. / 需要启用 JavaScript 与 WebAssembly。</p></noscript>
+</body>
+</html>

@@ -1,0 +1,15 @@
+/* The site's shared WOFF2 subsets of LXGW WenKai Screen (SIL OFL 1.1).
+   app.js links this file only when the page sits in the site layout
+   (acuens.github.io/entropy/), where ../fonts/ exists. */
+@font-face {
+  font-family: 'WenKaiLocal';
+  src: local('LXGW WenKai GB Screen'), local('霞鹜文楷 GB 屏幕阅读版'), url('../fonts/wenkai-screen.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'WenKaiMonoLocal';
+  src: local('LXGW WenKai Mono GB Screen'), local('霞鹜文楷等宽 GB 屏幕阅读版'), url('../fonts/wenkai-mono.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
