@@ -448,6 +448,36 @@ $('pw-each').addEventListener('change', e => { ui.each = e.target.checked; gener
 $('hex-upper').addEventListener('change', e => { ui.hexUpper = e.target.checked; generate(); });
 $('btn-gen').addEventListener('click', generate);
 $('btn-wipe').addEventListener('click', wipe);
+// A mnemonic is shown as a numbered list. Copying a selection of it (Ctrl+C after
+// selecting the box) would carry the numbers and line breaks, so a selection of
+// more than one word inside the box copies the plain space-separated words.
+document.addEventListener('copy', e => {
+  if (ui.mode !== MNEMONIC || !core.text || !e.clipboardData) return;
+  const sel = getSelection();
+  const out = $('out');
+  if (!sel || sel.isCollapsed || !out.contains(sel.anchorNode) || !out.contains(sel.focusNode)) return;
+  if (!/\s/.test(sel.toString().trim())) return; // a single word: copy it as selected
+  e.clipboardData.setData('text/plain', core.text);
+  e.preventDefault();
+});
+
+// Without the Clipboard API (plain http, older browsers), copy from an off-screen
+// read-only textarea holding only the result, then empty and remove it.
+function copyFallback(text) {
+  const ta = document.createElement('textarea');
+  ta.className = 'copy-buffer';
+  ta.readOnly = true;
+  ta.setAttribute('aria-hidden', 'true');
+  ta.value = text;
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+  ta.value = '';
+  ta.remove();
+  return ok;
+}
+
 $('btn-copy').addEventListener('click', async () => {
   if (!core.text) return;
   const btn = $('btn-copy');
@@ -455,13 +485,17 @@ $('btn-copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(core.text);
   } catch (_) {
-    const range = document.createRange();
-    range.selectNodeContents($('out'));
-    const sel = getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    label = t('selected');
+    if (!copyFallback(core.text)) {
+      // Last resort: select the box; the copy handler above keeps a mnemonic clean.
+      const range = document.createRange();
+      range.selectNodeContents($('out'));
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      label = t('selected');
+    }
   }
+  btn.focus();
   btn.textContent = label;
   setTimeout(() => { btn.textContent = t('copy'); }, 1600);
 });

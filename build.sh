@@ -132,18 +132,24 @@ audit_cli() {
     [ "$size" -lt "$CLI_MAX" ] || die "audit cli: $CLI_OUT is $size bytes, limit $CLI_MAX"
     case $OS in
         linux)
-            local re=readelf
+            # Each readelf output is read whole before it is searched: no `| grep -q`
+            # under pipefail, and -W, as readelf otherwise truncates long symbol names.
+            local re=readelf hdr dyn seg syms stack
             command -v readelf >/dev/null 2>&1 || re=llvm-readelf
-            libs=$("$re" -d "$CLI_OUT" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
-            bad=$(echo "$libs" | grep -v -x -E 'libc\.so\.6' || true)
+            hdr=$("$re" -hW "$CLI_OUT")
+            dyn=$("$re" -dW "$CLI_OUT")
+            seg=$("$re" -lW "$CLI_OUT")
+            syms=$("$re" --dyn-syms -W "$CLI_OUT")
+            libs=$(sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' <<<"$dyn")
+            bad=$(grep -v -x -E 'libc\.so\.6' <<<"$libs" || true)
             [ -z "$bad" ] || die "audit cli: links $bad (allowed: libc.so.6)"
-            if ! "$re" -h "$CLI_OUT" | grep -q 'Type: *DYN' || ! "$re" -d "$CLI_OUT" | grep -q 'FLAGS_1.*PIE'; then
-                die "audit cli: not a PIE"
-            fi
-            "$re" -l "$CLI_OUT" | grep -q GNU_RELRO || die "audit cli: no RELRO"
-            "$re" -d "$CLI_OUT" | grep -q 'BIND_NOW\|FLAGS_1.*NOW' || die "audit cli: no BIND_NOW"
-            "$re" --dyn-syms "$CLI_OUT" | grep -q __stack_chk_fail || die "audit cli: no stack protector"
-            echo "  readelf -d NEEDED: $(echo "$libs" | tr '\n' ' '); PIE, RELRO, BIND_NOW, stack protector" ;;
+            if ! grep -q 'Type: *DYN' <<<"$hdr" || ! grep -q 'FLAGS_1.*PIE' <<<"$dyn"; then die "audit cli: not a PIE"; fi
+            grep -q GNU_RELRO <<<"$seg" || die "audit cli: no RELRO"
+            stack=$(grep GNU_STACK <<<"$seg" || true)
+            if [ -z "$stack" ] || [[ $stack == *RWE* ]]; then die "audit cli: executable or unmarked stack"; fi
+            grep -q 'BIND_NOW\|FLAGS_1.*NOW' <<<"$dyn" || die "audit cli: no BIND_NOW"
+            grep -q '__stack_chk_fail' <<<"$syms" || die "audit cli: no stack protector"
+            echo "  readelf -d NEEDED: $(tr '\n' ' ' <<<"$libs"); PIE, RELRO, BIND_NOW, non-executable stack, stack protector" ;;
         macos)
             libs=$(otool -L "$CLI_OUT" | tail -n +2 | awk '{print $1}')
             bad=$(echo "$libs" | grep -v -x -E '/usr/lib/libSystem\.B\.dylib' || true)

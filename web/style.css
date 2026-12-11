@@ -148,8 +148,10 @@ button:focus-visible, input:focus-visible, a:focus-visible, canvas:focus-visible
 }
 
 /* ---- generator ---- */
-.modes { align-self: flex-start; }
-.modes button { font-size: 14px; padding: 6px 11px; }
+/* Seven buttons on one row of the 680px sheet in Chinese and English; they share
+   the row evenly and wrap only on narrow screens. */
+.modes { align-self: stretch; }
+.modes button { flex: 1 1 auto; font-size: 13.5px; padding: 6px 7px; white-space: nowrap; }
 .opts {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
   font-size: 14.5px; color: var(--fg-sub);
@@ -180,7 +182,12 @@ button:focus-visible, input:focus-visible, a:focus-visible, canvas:focus-visible
   font-size: 17px;
 }
 .words li { display: flex; align-items: baseline; gap: 8px; }
-.words .n { font-family: 'WenKaiLocal', 'LXGW WenKai Screen', sans-serif; font-size: 12.5px; color: var(--fg-muted); min-width: 1.6em; text-align: right; }
+.words .n {
+  font-family: 'WenKaiLocal', 'LXGW WenKai Screen', sans-serif; font-size: 12.5px; color: var(--fg-muted);
+  min-width: 1.6em; text-align: right; user-select: none; /* numbers never reach the clipboard */
+}
+/* Off-screen buffer for the copy fallback; app.js empties and removes it at once. */
+.copy-buffer { position: fixed; top: 0; left: -10000px; width: 1px; height: 1px; opacity: 0; }
 
 .result-bar {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
