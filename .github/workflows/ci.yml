@@ -1,13 +1,13 @@
 name: CI
 
-# Linux on every push to main and every pull request: WASM, CLI, C unit tests,
-# the Python cross-check, the WASM module in Node.js (V8) and every audit gate.
-# Started by hand with all_platforms, it also builds and tests the CLI on
-# macOS and Windows (gh workflow run ci.yml -f all_platforms=true).
+# Runs only when started by hand (Actions > CI > Run workflow, or
+# `gh workflow run ci.yml --ref main`). Pushes, pull requests and tags start
+# nothing, so no run uses minutes unasked.
+#
+# Linux: WASM, CLI, C unit tests, the Python cross-check, the WASM module in
+# Node.js (V8) and every audit gate. With all_platforms, it also builds, tests
+# and audits the CLI on macOS and Windows (gh workflow run ci.yml -f all_platforms=true).
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
     inputs:
       all_platforms:
@@ -57,8 +57,6 @@ jobs:
       - name: Audit (WASM, CLI, web, privacy)
         env:
           JS: node
-          # A pull request is tested on GitHub's merge commit, which is not authored by Acuens.
-          AUDIT_IDENTITY: ${{ github.event_name == 'pull_request' && '0' || '1' }}
         run: ./build.sh audit
 
       - name: WASM in Node.js (V8)
@@ -68,7 +66,7 @@ jobs:
 
   other:
     name: CLI on ${{ matrix.os }}
-    if: github.event_name == 'workflow_dispatch' && inputs.all_platforms
+    if: ${{ inputs.all_platforms }}
     strategy:
       fail-fast: false
       matrix:
