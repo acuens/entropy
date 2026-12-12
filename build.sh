@@ -103,7 +103,9 @@ build_cli() {
             flags+=(-static -s "-Wl,--dynamicbase" "-Wl,--nxcompat" "-Wl,--high-entropy-va")
             libs+=(-lbcrypt) ;;
     esac
-    "$cc" "${flags[@]}" -o "$CLI_OUT" src/cli.c "${CORE_SRC[@]}" "${libs[@]}"
+    # libs is empty on Linux and macOS. Bash before 4.4 (macOS /bin/bash is 3.2) calls an
+    # empty "${libs[@]}" unbound under set -u, hence the ${libs[@]+...} form.
+    "$cc" "${flags[@]}" -o "$CLI_OUT" src/cli.c "${CORE_SRC[@]}" "${libs[@]+"${libs[@]}"}"
     if [ "$OS" = macos ]; then
         strip "$CLI_OUT"
         # strip can invalidate the linker's ad-hoc signature, and Apple silicon kills
